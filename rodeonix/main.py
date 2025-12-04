@@ -69,6 +69,8 @@ def enter_mount(mount_location: str | None, overlay_file: str, command: str):
     if mount_location is None:
         mount_location = tempfile.mkdtemp()
 
+    print(f"Info: Setting up a new overlay mount at {mount_location}")
+
     try:
 
         if os.system(f"{RODEO_OVERLAY_PATH} shell '{mount_location}' '{overlay_file}' '/rodeo/rodeo-overlay/true'") != 0:
