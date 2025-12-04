@@ -1,5 +1,6 @@
 # rodeonix
 ### Overlay rodeo packages on top of NixOS
+#### Warning: Usage outside of NixOS is not supported! These environments often already have something in /usr which would interfere with it.
 
 ## Installation
 First, add the following flake to your Nix Configuration or start a shell with it:
