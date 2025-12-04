@@ -1,0 +1,129 @@
+import argparse
+import os.path
+import pathlib
+import stat
+import tempfile
+
+RODEO_BASEPATH = "/rodeo"
+RODEO_OVERLAY_URL = "https://git.pauljako.de/rodeo/rodeo"
+RODEO_OVERLAY_PATH = os.path.join(RODEO_BASEPATH, "rodeo-overlay", "rodeo-overlay")
+RODEO_DEFAULT_OVERLAY_PATH = "/rodeo/configuration/included_overlays"
+DEFAULT_EXECUTABLE = "/usr/bin/bash"
+
+
+def setup_rodeonix():
+    if os.geteuid() != 0:
+        print("Error: This command must be run as root")
+        return
+
+    if os.path.exists(RODEO_BASEPATH) and os.path.isdir(RODEO_BASEPATH):
+        print(f"Error: {RODEO_BASEPATH} already exists. This command should only be run once")
+        return
+
+    try:
+        os.mkdir(RODEO_BASEPATH)
+        os.mkdir(os.path.join(RODEO_BASEPATH, "overlays"))
+        os.mkdir(os.path.join(RODEO_BASEPATH, "rodeo-overlay"))
+        os.mkdir(os.path.join(RODEO_BASEPATH, "configuration"))
+        os.mkdir(os.path.join(RODEO_BASEPATH, "root"))
+        os.mkdir(os.path.join(RODEO_BASEPATH, "root", "usr"))
+        os.mkdir(os.path.join(RODEO_BASEPATH, "tmp"))
+        os.mkdir(os.path.join(RODEO_BASEPATH, "tmp", "usr"))
+    except Exception as e:
+        print(f"Error: failed to create directories: {e}")
+        return
+
+    with open(os.path.join(RODEO_BASEPATH, "configuration", "managed_directories"), "w") as f:
+        f.write("usr")
+
+    true_file = os.path.join(RODEO_BASEPATH, "rodeo-overlay", "true")
+    with open(true_file, "w") as f:
+        f.write("""#!/bin/sh
+        exit 0
+        """)
+
+    os.chmod(true_file, 0o755)
+
+    try:
+        os.chdir(os.path.join(RODEO_BASEPATH, "rodeo-overlay"))
+        if os.system(
+                f"/run/current-system/sw/bin/git clone {RODEO_OVERLAY_URL} {os.path.join(RODEO_BASEPATH, 'rodeo-overlay', 'src')}") != 0:
+            raise Exception(f"Failed to clone {RODEO_OVERLAY_URL}")
+
+        os.chdir(os.path.join(RODEO_BASEPATH, "rodeo-overlay", "src"))
+        if os.system(f"CGO_ENABLED=0 /run/current-system/sw/bin/go build -o {RODEO_OVERLAY_PATH}") != 0:
+            raise Exception(f"Failed to build {RODEO_OVERLAY_URL}")
+
+    except Exception as e:
+        print(f"Error: failed to compile rodeo-overlay: {e}")
+        return
+
+    print("rodeonix should be set up now. You may now start adding overlays.")
+
+
+def enter_mount(mount_location: str | None, overlay_file: str, command: str):
+    if os.geteuid() != 0:
+        print("Error: This command must be run as root")
+        return
+
+    if mount_location is None:
+        mount_location = tempfile.mkdtemp()
+
+    try:
+
+        if os.system(f"{RODEO_OVERLAY_PATH} shell '{mount_location}' '{overlay_file}' '/rodeo/rodeo-overlay/true'") != 0:
+            raise Exception(f"Failed to mount the overlays")
+
+        if os.system(f"/run/current-system/sw/bin/mount --bind /run {mount_location}/run") != 0:
+            raise Exception(f"Failed to bind mount /run")
+
+        if os.system(f"/run/current-system/sw/bin/mount --bind {mount_location}/usr/lib {mount_location}/lib") != 0:
+            raise Exception(f"Failed to bind mount /lib")
+
+        if os.system(f"/run/current-system/sw/bin/mount --bind {mount_location}/usr/lib64 {mount_location}/lib64") != 0:
+            raise Exception(f"Failed to bind mount /lib64")
+
+        ld_cache_file = tempfile.mkstemp()[1]
+        if os.system(f"/run/current-system/sw/bin/mount --bind {ld_cache_file} {mount_location}/etc/ld.so.cache") != 0:
+            raise Exception(f"Failed to bind mount the ld cache file")
+        if os.system(f"/run/current-system/sw/bin/mount --bind {ld_cache_file} {mount_location}/etc/ld.so.cache~") != 0:
+            raise Exception(f"Failed to bind mount the ld cache file")
+
+    except Exception as e:
+        print(f"Failed to setup the mount point: {e}")
+        return
+
+
+    os.system(f"/run/current-system/sw/bin/chroot {mount_location} /usr/sbin/ldconfig")
+    os.system(f"RODEONIX_LOCATION={mount_location} /run/current-system/sw/bin/chroot {mount_location} {command}")
+
+def main():
+    parser = argparse.ArgumentParser(prog="rodeonix", description="Overlay rodeo packages on top of NixOS")
+
+    subparsers = parser.add_subparsers(title="actions", dest="action")
+
+    setup_parser = subparsers.add_parser("setup", help="Setup rodeonix. This should only be run once")
+
+    enter_parser = subparsers.add_parser("enter", help="Build a new overlay mount and enter it")
+
+    enter_parser.add_argument("--mount-location",
+                              help="The location to mount the overlay to. Default is a random directory in /tmp")
+    enter_parser.add_argument("--overlay-file", "-f",
+                              help=f"The path of the overlay file to mount. Default is {RODEO_DEFAULT_OVERLAY_PATH}",
+                              default=RODEO_DEFAULT_OVERLAY_PATH)
+    enter_parser.add_argument("--command", "-c",
+                              help=f"The command to run inside the overlay mount. Default is {DEFAULT_EXECUTABLE}",
+                              default=DEFAULT_EXECUTABLE)
+
+    args = parser.parse_args()
+
+    if args.action == "setup":
+        setup_rodeonix()
+    elif args.action == "enter":
+        enter_mount(args.mount_location, args.overlay_file, args.command)
+    else:
+        print("Error: a command must be specified. Use rodeonix --help for help.")
+
+
+if __name__ == "__main__":
+    main()
