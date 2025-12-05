@@ -6,28 +6,33 @@
     flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs = {
-    self,
-    nixpkgs,
-    flake-utils,
-  }:
-    flake-utils.lib.eachDefaultSystem (system: let
-      pkgs = import nixpkgs {inherit system;};
+  outputs =
+    {
+      nixpkgs,
+      flake-utils,
+    }:
+    flake-utils.lib.eachDefaultSystem (
+      system:
+      let
+        pkgs = import nixpkgs { inherit system; };
 
-      python = pkgs.python3;
+        python = pkgs.python3;
 
-      pname = "rodeonix";
+        pname = "rodeonix";
 
-      rodeonix = python.pkgs.buildPythonApplication {
-        src = pkgs.lib.cleanSource ./.;
+        rodeonix = python.pkgs.buildPythonApplication {
+          src = pkgs.lib.cleanSource ./.;
 
-        name = pname;
+          name = pname;
 
-        format = "pyproject";
+          format = "pyproject";
 
-        propagatedBuildInputs = with python.pkgs; [pip setuptools];
+          propagatedBuildInputs = with python.pkgs; [
+            pip
+            setuptools
+          ];
 
-        postPatch = ''
+          postPatch = ''
             substituteInPlace ${pname}/main.py \
             --replace-fail '/run/current-system/sw/bin/go' '${pkgs.go}/bin/go'
             substituteInPlace ${pname}/main.py \
@@ -36,9 +41,12 @@
             --replace-fail '/run/current-system/sw/bin/mount' '${pkgs.util-linux}/bin/mount'
             substituteInPlace ${pname}/main.py \
             --replace-fail '/run/current-system/sw/bin/chroot' '${pkgs.coreutils}/bin/chroot'
-        '';
-      };
-    in {
-      packages.default = rodeonix;
-    });
+          '';
+        };
+      in
+      {
+        packages.default = rodeonix;
+        package.rodeonix = rodeonix;
+      }
+    );
 }
