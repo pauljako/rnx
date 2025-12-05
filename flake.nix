@@ -42,6 +42,8 @@
             --replace-fail '/run/current-system/sw/bin/mount' '${pkgs.util-linux}/bin/mount'
             substituteInPlace ${pname}/main.py \
             --replace-fail '/run/current-system/sw/bin/chroot' '${pkgs.coreutils}/bin/chroot'
+            substituteInPlace ${pname}/main.py \
+            --replace-fail '/run/current-system/sw/bin/nix' '${pkgs.nix}/bin/nix'
           '';
         };
       in

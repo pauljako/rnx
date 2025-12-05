@@ -1,5 +1,7 @@
 import argparse
-import os.path
+import json
+import os
+import subprocess
 import tempfile
 
 RODEO_BASEPATH = "/rodeo"
@@ -34,7 +36,7 @@ def setup_rodeonix():
         return
 
     with open(
-            os.path.join(RODEO_BASEPATH, "configuration", "managed_directories"), "w"
+        os.path.join(RODEO_BASEPATH, "configuration", "managed_directories"), "w"
     ) as f:
         f.write("usr")
 
@@ -49,19 +51,19 @@ def setup_rodeonix():
     try:
         os.chdir(os.path.join(RODEO_BASEPATH, "rodeo-overlay"))
         if (
-                os.system(
-                    f"/run/current-system/sw/bin/git clone {RODEO_OVERLAY_URL} {os.path.join(RODEO_BASEPATH, 'rodeo-overlay', 'src')}"
-                )
-                != 0
+            os.system(
+                f"/run/current-system/sw/bin/git clone {RODEO_OVERLAY_URL} {os.path.join(RODEO_BASEPATH, 'rodeo-overlay', 'src')}"
+            )
+            != 0
         ):
             raise Exception(f"Failed to clone {RODEO_OVERLAY_URL}")
 
         os.chdir(os.path.join(RODEO_BASEPATH, "rodeo-overlay", "src"))
         if (
-                os.system(
-                    f"CGO_ENABLED=0 /run/current-system/sw/bin/go build -o {RODEO_OVERLAY_PATH}"
-                )
-                != 0
+            os.system(
+                f"CGO_ENABLED=0 /run/current-system/sw/bin/go build -o {RODEO_OVERLAY_PATH}"
+            )
+            != 0
         ):
             raise Exception(f"Failed to build {RODEO_OVERLAY_URL}")
 
@@ -73,7 +75,7 @@ def setup_rodeonix():
 
 
 def enter_mount(
-        mount_location: str | None, overlay_file: str, dirty: bool, command: str
+    mount_location: str | None, overlay_file: str, dirty: bool, command: str
 ):
     if os.geteuid() != 0:
         print("Error: This command must be run as root")
@@ -86,68 +88,68 @@ def enter_mount(
 
     try:
         if (
-                os.system(
-                    f"{RODEO_OVERLAY_PATH} shell '{mount_location}' '{overlay_file}' '/rodeo/rodeo-overlay/true'"
-                )
-                != 0
+            os.system(
+                f"{RODEO_OVERLAY_PATH} shell '{mount_location}' '{overlay_file}' '/rodeo/rodeo-overlay/true'"
+            )
+            != 0
         ):
             raise Exception("Failed to mount the overlays")
 
         if (
-                not dirty
-                and os.system(
-            f"/run/current-system/sw/bin/mount --bind /run {mount_location}/run"
-        )
-                != 0
+            not dirty
+            and os.system(
+                f"/run/current-system/sw/bin/mount --bind /run {mount_location}/run"
+            )
+            != 0
         ):
             raise Exception("Failed to bind mount /run")
 
         if dirty:
             if (
-                    os.system(
-                        f"/run/current-system/sw/bin/mount --rbind /run {mount_location}/run"
-                    )
-                    != 0
+                os.system(
+                    f"/run/current-system/sw/bin/mount --rbind /run {mount_location}/run"
+                )
+                != 0
             ):
                 raise Exception("Failed to recursively bind mount /run")
 
             if (
-                    os.system(
-                        f"/run/current-system/sw/bin/mount --rbind /dev {mount_location}/dev"
-                    )
-                    != 0
+                os.system(
+                    f"/run/current-system/sw/bin/mount --rbind /dev {mount_location}/dev"
+                )
+                != 0
             ):
                 raise Exception("Failed to recursively bind mount /dev")
 
         if (
-                os.system(
-                    f"/run/current-system/sw/bin/mount --bind {mount_location}/usr/lib {mount_location}/lib"
-                )
-                != 0
+            os.system(
+                f"/run/current-system/sw/bin/mount --bind {mount_location}/usr/lib {mount_location}/lib"
+            )
+            != 0
         ):
             raise Exception("Failed to bind mount /lib")
 
         if (
-                os.system(
-                    f"/run/current-system/sw/bin/mount --bind {mount_location}/usr/lib64 {mount_location}/lib64"
-                )
-                != 0
+            os.system(
+                f"/run/current-system/sw/bin/mount --bind {mount_location}/usr/lib64 {mount_location}/lib64"
+            )
+            != 0
         ):
             raise Exception("Failed to bind mount /lib64")
 
         ld_cache_file = tempfile.mkstemp()[1]
         if (
-                os.system(
-                    f"/run/current-system/sw/bin/mount --bind {ld_cache_file} {mount_location}/etc/ld.so.cache"
-                )
-                != 0
+            os.system(
+                f"/run/current-system/sw/bin/mount --bind {ld_cache_file} {mount_location}/etc/ld.so.cache"
+            )
+            != 0
         ):
             raise Exception("Failed to bind mount the ld cache file")
         if (
-                os.system(
-                    f"/run/current-system/sw/bin/mount --bind {ld_cache_file} {mount_location}/etc/ld.so.cache~"
-                )
-                != 0
+            os.system(
+                f"/run/current-system/sw/bin/mount --bind {ld_cache_file} {mount_location}/etc/ld.so.cache~"
+            )
+            != 0
         ):
             raise Exception("Failed to bind mount the ld cache file")
 
@@ -159,6 +161,48 @@ def enter_mount(
     os.system(
         f"RODEONIX_LOCATION={mount_location} /run/current-system/sw/bin/chroot {mount_location} {command}"
     )
+
+
+def develop_flake(mount_location: str | None, flake: str):
+    try:
+        out = subprocess.check_output(
+            ["/run/current-system/sw/bin/nix", "eval", "--json", flake]
+        )
+    except subprocess.CalledProcessError as e:
+        print(f"Error: Failed to evaluate attribute '{flake}':\n{e.output.decode()}")
+        return
+
+    evaluated = json.loads(out)
+    if "default" in evaluated:
+        evaluated = evaluated["default"]
+
+    if "dirty" in evaluated:
+        dirty = evaluated["dirty"]
+    else:
+        dirty = False
+
+    if "command" in evaluated:
+        command = evaluated["command"]
+    else:
+        command = DEFAULT_EXECUTABLE
+
+    if "overlays" not in evaluated or not isinstance(evaluated["overlays"], list):
+        print(f"Error: {flake} does not provide a list of overlays")
+        return
+
+    overlays = evaluated["overlays"]
+
+    for overlay in overlays:
+        if not os.path.isdir(os.path.join(RODEO_BASEPATH, "overlays", overlay)):
+            print(f"Error: Overlay {overlay} not found")
+            return
+
+    overlay_text = str.join("\n", overlays)
+
+    with tempfile.NamedTemporaryFile(mode="wt") as f:
+        f.write(overlay_text)
+        f.flush()
+        enter_mount(mount_location, f.name, dirty, command)
 
 
 def main():
@@ -175,6 +219,17 @@ def main():
     enter_parser = subparsers.add_parser(
         "enter", help="Build a new overlay mount and enter it"
     )
+
+    develop_parser = subparsers.add_parser(
+        "develop", help="Build a new overlay mount from a flake and enter it"
+    )
+
+    develop_parser.add_argument(
+        "--mount-location",
+        help="The location to mount the overlay to. Default is a random directory in /tmp",
+    )
+
+    develop_parser.add_argument("flake", help="The path to the flake")
 
     enter_parser.add_argument(
         "--mount-location",
@@ -204,6 +259,8 @@ def main():
         setup_rodeonix()
     elif args.action == "enter":
         enter_mount(args.mount_location, args.overlay_file, args.dirty, args.command)
+    elif args.action == "develop":
+        develop_flake(args.mount_location, args.flake)
     else:
         print("Error: a command must be specified. Use rodeonix --help for help.")
 
