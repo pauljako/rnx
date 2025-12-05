@@ -234,7 +234,7 @@ def main():
     develop_parser.add_argument(
         "--command",
         "-c",
-        help=f"The command to run inside the overlay mount. Will override the value of the flake",
+        help="The command to run inside the overlay mount. Will override the value of the flake",
     )
 
     develop_parser.add_argument("flake", help="The path to the flake")

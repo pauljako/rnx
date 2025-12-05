@@ -49,7 +49,7 @@
       in
       {
         packages.default = rodeonix;
-        package.rodeonix = rodeonix;
+        packages.rodeonix = rodeonix;
       }
     );
 }
