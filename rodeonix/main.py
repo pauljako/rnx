@@ -159,7 +159,7 @@ def enter_mount(
 
     os.system(f"/run/current-system/sw/bin/chroot {mount_location} /usr/sbin/ldconfig")
     os.system(
-        f"RODEONIX_LOCATION={mount_location} /run/current-system/sw/bin/chroot {mount_location} {command}"
+        f"PS1='(rodeonix) \\u@\\h: \\w \\$ ' RODEONIX_LOCATION={mount_location} /run/current-system/sw/bin/chroot {mount_location} {command}"
     )
 
 
