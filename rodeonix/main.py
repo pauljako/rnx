@@ -163,7 +163,7 @@ def enter_mount(
     )
 
 
-def develop_flake(mount_location: str | None, flake: str):
+def develop_flake(mount_location: str | None, cmdline_command: str | None, flake: str):
     try:
         out = subprocess.check_output(
             ["/run/current-system/sw/bin/nix", "eval", "--json", flake]
@@ -181,7 +181,9 @@ def develop_flake(mount_location: str | None, flake: str):
     else:
         dirty = False
 
-    if "command" in evaluated:
+    if cmdline_command is not None:
+        command = cmdline_command
+    elif "command" in evaluated:
         command = evaluated["command"]
     else:
         command = DEFAULT_EXECUTABLE
@@ -229,6 +231,12 @@ def main():
         help="The location to mount the overlay to. Default is a random directory in /tmp",
     )
 
+    develop_parser.add_argument(
+        "--command",
+        "-c",
+        help=f"The command to run inside the overlay mount. Will override the value of the flake",
+    )
+
     develop_parser.add_argument("flake", help="The path to the flake")
 
     enter_parser.add_argument(
@@ -260,7 +268,7 @@ def main():
     elif args.action == "enter":
         enter_mount(args.mount_location, args.overlay_file, args.dirty, args.command)
     elif args.action == "develop":
-        develop_flake(args.mount_location, args.flake)
+        develop_flake(args.mount_location, args.command, args.flake)
     else:
         print("Error: a command must be specified. Use rodeonix --help for help.")
 
