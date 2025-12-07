@@ -163,6 +163,39 @@ def enter_mount(
     )
 
 
+def parse_rodeo_pkg(rodeo_pkg_dict: dict) -> str | None:
+    if os.geteuid() != 0:
+        print("Error: This command must be run as root")
+        return None
+
+    if "packages" not in rodeo_pkg_dict:
+        print("Error: rodeo-pkg packages not specified")
+        return None
+
+    rodeo_pkg_base_directory = tempfile.mkdtemp()
+
+    with open(os.path.join(rodeo_pkg_base_directory, "remotes.json"), "wt") as f:
+        if "remotes" in rodeo_pkg_dict:
+            json.dump(rodeo_pkg_dict["remotes"], f)
+        else:
+            json.dump([], f)
+
+    with open(os.path.join(rodeo_pkg_base_directory, "activated.json"), "wt") as f:
+        json.dump({}, f)
+
+    package_text = str.join(" ", rodeo_pkg_dict["packages"])
+
+    result = os.system(
+        f"RODEO_PKG_BASE_DIRECTORY={rodeo_pkg_base_directory} /run/current-system/sw/bin/rodeo-pkg add {package_text}"
+    )
+
+    if result != 0:
+        print(f"Error: rodeo-pkg returned status code {result}")
+        return None
+
+    return os.path.join(rodeo_pkg_base_directory, "overlay-configuration")
+
+
 def develop_flake(mount_location: str | None, cmdline_command: str | None, flake: str):
     try:
         out = subprocess.check_output(
@@ -188,18 +221,24 @@ def develop_flake(mount_location: str | None, cmdline_command: str | None, flake
     else:
         command = DEFAULT_EXECUTABLE
 
-    if "overlays" not in evaluated or not isinstance(evaluated["overlays"], list):
-        print(f"Error: {flake} does not provide a list of overlays")
-        return
+    overlay_text = ""
 
-    overlays = evaluated["overlays"]
+    if "overlays" in evaluated:
+        overlays = evaluated["overlays"]
 
-    for overlay in overlays:
-        if not os.path.isdir(os.path.join(RODEO_BASEPATH, "overlays", overlay)):
-            print(f"Error: Overlay {overlay} not found")
+        for overlay in overlays:
+            if not os.path.isdir(os.path.join(RODEO_BASEPATH, "overlays", overlay)):
+                print(f"Error: Overlay {overlay} not found")
+                return
+
+        overlay_text = str.join("\n", overlays)
+
+    if "rodeo-pkg" in evaluated:
+        rodeo_pkg_overlay_path = parse_rodeo_pkg(evaluated["rodeo-pkg"])
+        if rodeo_pkg_overlay_path is None:
             return
 
-    overlay_text = str.join("\n", overlays)
+        overlay_text = overlay_text + "\n" + rodeo_pkg_overlay_path
 
     with tempfile.NamedTemporaryFile(mode="wt") as f:
         f.write(overlay_text)
