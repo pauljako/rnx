@@ -9,6 +9,9 @@ RODEO_OVERLAY_URL = "https://git.pauljako.de/rodeo/rodeo"
 RODEO_OVERLAY_PATH = os.path.join(RODEO_BASEPATH, "rodeo-overlay", "rodeo-overlay")
 RODEO_DEFAULT_OVERLAY_PATH = "/rodeo/configuration/included_overlays"
 DEFAULT_EXECUTABLE = "/usr/bin/bash"
+TEMPDIR_PREFIX = os.path.join(tempfile.gettempdir(), "rodeonix")
+if not os.path.isdir(TEMPDIR_PREFIX):
+    os.mkdir(TEMPDIR_PREFIX)
 
 
 def setup_rodeonix():
@@ -82,7 +85,7 @@ def enter_mount(
         return
 
     if mount_location is None:
-        mount_location = tempfile.mkdtemp()
+        mount_location = tempfile.mkdtemp(dir=TEMPDIR_PREFIX)
 
     print(f"Info: Setting up a new overlay mount at {mount_location}")
 
@@ -137,7 +140,7 @@ def enter_mount(
         ):
             raise Exception("Failed to bind mount /lib64")
 
-        ld_cache_file = tempfile.mkstemp()[1]
+        ld_cache_file = tempfile.mkstemp(dir=TEMPDIR_PREFIX)[1]
         if (
             os.system(
                 f"/run/current-system/sw/bin/mount --bind {ld_cache_file} {mount_location}/etc/ld.so.cache"
@@ -172,7 +175,7 @@ def parse_rodeo_pkg(rodeo_pkg_dict: dict) -> str | None:
         print("Error: rodeo-pkg packages not specified")
         return None
 
-    rodeo_pkg_base_directory = tempfile.mkdtemp()
+    rodeo_pkg_base_directory = tempfile.mkdtemp(dir=TEMPDIR_PREFIX)
 
     with open(os.path.join(rodeo_pkg_base_directory, "remotes.json"), "wt") as f:
         if "remotes" in rodeo_pkg_dict:
@@ -240,7 +243,7 @@ def develop_flake(mount_location: str | None, cmdline_command: str | None, flake
 
         overlay_text = overlay_text + "\n" + rodeo_pkg_overlay_path
 
-    with tempfile.NamedTemporaryFile(mode="wt") as f:
+    with tempfile.NamedTemporaryFile(mode="wt", dir=TEMPDIR_PREFIX) as f:
         f.write(overlay_text)
         f.flush()
         enter_mount(mount_location, f.name, dirty, command)
@@ -280,7 +283,7 @@ def main():
 
     enter_parser.add_argument(
         "--mount-location",
-        help="The location to mount the overlay to. Default is a random directory in /tmp",
+        help=f"The location to mount the overlay to. Default is a random directory in {TEMPDIR_PREFIX}",
     )
     enter_parser.add_argument(
         "--overlay-file",
