@@ -166,6 +166,28 @@ def enter_mount(
     )
 
 
+def parse_nix_packages(nix_packages: list) -> str | None:
+    package_names: list["str"] = []
+
+    for nix_package in nix_packages:
+        if not os.path.isdir(nix_package):
+            print(f"Warning Nix Package at {nix_package} does not exist")
+            continue
+
+        package_name = os.path.basename(nix_package)
+        print(package_name)
+        if not os.path.isdir(os.path.join(RODEO_BASEPATH, "overlays", package_name)):
+            os.mkdir(os.path.join(RODEO_BASEPATH, "overlays", package_name))
+            os.symlink(
+                nix_package,
+                os.path.join(RODEO_BASEPATH, "overlays", package_name, "usr"),
+            )
+
+        package_names.append(package_name)
+
+    return str.join("\n", package_names)
+
+
 def parse_rodeo_pkg(rodeo_pkg_dict: dict) -> str | None:
     if os.geteuid() != 0:
         print("Error: This command must be run as root")
@@ -242,6 +264,13 @@ def develop_flake(mount_location: str | None, cmdline_command: str | None, flake
             return
 
         overlay_text = overlay_text + "\n" + rodeo_pkg_overlay_path
+
+    if "nix-packages" in evaluated:
+        nix_packages_overlay_path = parse_nix_packages(evaluated["nix-packages"])
+        if nix_packages_overlay_path is None:
+            return
+
+        overlay_text = overlay_text + "\n" + nix_packages_overlay_path
 
     with tempfile.NamedTemporaryFile(mode="wt", dir=TEMPDIR_PREFIX) as f:
         f.write(overlay_text)
