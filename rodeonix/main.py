@@ -172,7 +172,13 @@ def parse_nix_packages(nix_packages: list) -> str | None:
     for nix_package in nix_packages:
         if not os.path.isdir(nix_package):
             print(f"Warning Nix Package at {nix_package} does not exist")
-            continue
+            if (
+                not os.system(
+                    f"/run/current-system/sw/bin/nix-store --realise {nix_package}"
+                )
+                == 0
+            ):
+                continue
 
         package_name = os.path.basename(nix_package)
         print(package_name)
