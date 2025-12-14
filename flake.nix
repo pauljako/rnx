@@ -6,16 +6,14 @@
     flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs =
-    {
-      self,
-      nixpkgs,
-      flake-utils,
-    }:
+  outputs = {
+    self,
+    nixpkgs,
+    flake-utils,
+  }:
     flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        pkgs = import nixpkgs { inherit system; };
+      system: let
+        pkgs = import nixpkgs {inherit system;};
 
         python = pkgs.python3;
 
@@ -60,9 +58,13 @@
             substituteInPlace ${pname}/main.py \
             --replace-fail '/run/current-system/sw/bin/rodeo-pkg' '${rodeo-pkg}/bin/rodeo-pkg'
           '';
+
+          postInstall = ''
+            wrapProgram $out/bin/rodeonix \
+              --run "exec ${pkgs.util-linux}/bin/unshare --mount $out/bin/.rodeonix-wrapped \"\$@\""
+          '';
         };
-      in
-      {
+      in {
         packages.default = rodeonix;
         packages.rodeonix = rodeonix;
         packages.rodeo-pkg = rodeo-pkg;
