@@ -14,7 +14,8 @@
     flake-utils.lib.eachDefaultSystem (system: let
       pkgs = import nixpkgs {inherit system;};
       sampleOverlay = {
-        nix-packages = with pkgs; [glibc bash coreutils];
+        # This is a sample overlay providing basic packages. NOTE: Because of NixOS's weird Library Loader, we still need our own version of glibc.
+        nix-packages = with pkgs; [bash coreutils];
       };
       rnx = pkgs.buildGoModule {
         name = "rnx";

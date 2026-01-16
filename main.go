@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 
 	"git.pauljako.de/rodeo/rnx/mount"
 	"git.pauljako.de/rodeo/rnx/nix"
@@ -42,12 +41,7 @@ func main() {
 		fail(err.Error())
 	}
 
-	cmd := exec.Command("sh", "-c", runCommand)
-	cmd.Stdout = os.Stdout
-	cmd.Stdin = os.Stdin
-	cmd.Stderr = os.Stderr
-
-	err = cmd.Run()
+	err = mount.RunInsideNamespace(runCommand)
 	if err != nil {
 		fail(err.Error())
 	}
