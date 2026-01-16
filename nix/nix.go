@@ -30,7 +30,7 @@ func ParseFlake(flakePath string, runCommand string) ([]string, string, error) {
 	if exists {
 		runCommand = flakeRunCommand.(string)
 	} else if runCommand == "" {
-		runCommand = "/usr/bin/bash"
+		runCommand = "bash"
 	}
 
 	nixPackages, exists := parsedFlake["nix-packages"]
@@ -49,4 +49,34 @@ func ParseFlake(flakePath string, runCommand string) ([]string, string, error) {
 
 	return packageStrings, runCommand, nil
 
+}
+
+func RealisePaths(packages []string) error {
+
+	var nonExistentPaths []string
+
+	for _, packagePath := range packages {
+		if stat, err := os.Stat(packagePath); err == nil && stat.IsDir() {
+			// Path already exists
+		} else {
+			nonExistentPaths = append(nonExistentPaths, packagePath)
+		}
+	}
+
+	command := exec.Command("/run/current-system/sw/bin/nix-store", append([]string{"--realise"}, nonExistentPaths...)...)
+	command.Stderr = os.Stderr
+	err := command.Run()
+	if err != nil {
+		return err
+	}
+
+	for _, packagePath := range packages {
+		if stat, err := os.Stat(packagePath); err == nil && stat.IsDir() {
+			// Path exists (now)
+		} else {
+			return errors.New(packagePath + " failed to realise")
+		}
+	}
+
+	return nil
 }

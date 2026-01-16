@@ -4,7 +4,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 
+	"git.pauljako.de/rodeo/rnx/mount"
 	"git.pauljako.de/rodeo/rnx/nix"
 )
 
@@ -14,7 +16,7 @@ func main() {
 	var flakePath string
 
 	flag.StringVar(&flakePath, "f", "", "The path to the Flake.")
-	flag.StringVar(&runCommand, "c", "", "The command to run. If unspecified, the value in the Flake or /usr/bin/bash will be used.")
+	flag.StringVar(&runCommand, "c", "", "The command to run. If unspecified, the value in the Flake or bash will be used.")
 
 	flag.Parse()
 
@@ -27,8 +29,28 @@ func main() {
 		fail(err.Error())
 	}
 
+	err = nix.RealisePaths(packages)
+	if err != nil {
+		fail(err.Error())
+	}
+
 	fmt.Println(packages)
 	fmt.Println(runCommand)
+
+	err = mount.MountInNewNamespace(packages)
+	if err != nil {
+		fail(err.Error())
+	}
+
+	cmd := exec.Command("sh", "-c", runCommand)
+	cmd.Stdout = os.Stdout
+	cmd.Stdin = os.Stdin
+	cmd.Stderr = os.Stderr
+
+	err = cmd.Run()
+	if err != nil {
+		fail(err.Error())
+	}
 
 }
 
