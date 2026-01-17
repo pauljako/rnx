@@ -4,6 +4,7 @@
 ## About
 rodeonix tries to make it possible to easily run unpatched binaries on NixOS.
 It uses the Kernel’s OverlayFS to mount Nix Packages at /usr. This allows programs to find their expected libraries just like on any other FHS-Compliant Distro.
+[Demo](https://asciinema.org/a/E5gZi4sOIFiszLBS)
 
 ## Usage
 For a Quick-Start you can just run the following Command:
