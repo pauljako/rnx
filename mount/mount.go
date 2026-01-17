@@ -81,6 +81,7 @@ func mountLdCache() error {
 
 func RunInsideNamespace(runCommand string) error {
 	cmd := exec.Command("sh", "-c", runCommand)
+	cmd.Env = append(cmd.Environ(), "RNX=1")
 	cmd.Stdout = os.Stdout
 	cmd.Stdin = os.Stdin
 	cmd.Stderr = os.Stderr
